@@ -9,7 +9,8 @@ import json
 import time
 import re
 
-PORT = 8000
+import os
+PORT = int(os.environ.get("PORT", 8000))
 CREDENTIALS_FILE = Path(__file__).with_name("credentials.json")
 
 TOKEN_URL = (
@@ -683,7 +684,7 @@ print("Press CTRL+C to stop.")
 print("----------------------------------")
 
 server = ThreadingHTTPServer(
-    ("127.0.0.1", PORT),
+    ("0.0.0.0", PORT),
     Handler
 )
 
