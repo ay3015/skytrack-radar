@@ -43,7 +43,7 @@ route_cache = {}
 
 # ----------------------------------
 # OPENSKY AUTHENTICATION
-# ----------------------------------
+#
 
 def get_access_token():
     global access_token, token_expiry
@@ -51,16 +51,23 @@ def get_access_token():
     if access_token and time.time() < token_expiry:
         return access_token
 
-    if not CREDENTIALS_FILE.exists():
-        raise Exception("credentials.json was not found.")
+    client_id = os.environ.get("OPENSKY_CLIENT_ID")
+    client_secret = os.environ.get("OPENSKY_CLIENT_SECRET")
 
-    with open(CREDENTIALS_FILE, "r", encoding="utf-8") as file:
-        credentials = json.load(file)
+    if not client_id or not client_secret:
+        if not CREDENTIALS_FILE.exists():
+            raise Exception("OpenSky credentials are missing.")
+
+        with open(CREDENTIALS_FILE, "r", encoding="utf-8") as file:
+            credentials = json.load(file)
+
+        client_id = credentials["clientId"]
+        client_secret = credentials["clientSecret"]
 
     body = urlencode({
         "grant_type": "client_credentials",
-        "client_id": credentials["clientId"],
-        "client_secret": credentials["clientSecret"]
+        "client_id": client_id,
+        "client_secret": client_secret
     }).encode("utf-8")
 
     request = Request(
@@ -79,8 +86,7 @@ def get_access_token():
     print("OpenSky authentication successful!")
     return access_token
 
-
-def opensky_request(url):
+                        def opensky_request(url):
     global access_token
 
     token = get_access_token()
