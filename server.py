@@ -85,9 +85,8 @@ def get_access_token():
 
     print("OpenSky authentication successful!")
     return access_token
-
-                        def opensky_request(url):
-    global access_token
+ def opensky_request(url):
+        global access_token
 
     token = get_access_token()
 
