@@ -1,0 +1,807 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SKYTRACK RADAR 7.9</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Bungee+Inline&family=Black+Ops+One&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+:root {
+ --bg:#101310;
+ --panel:#1b211c;
+ --bronze:#ad9c73;
+ --gold:#d0b66e;
+ --cyan:#48d4d0;
+ --muted:#929a91;
+ --line:#3b4138;
+}
+
+* {box-sizing:border-box}
+
+body {
+ margin:0;
+ background:var(--bg);
+ color:#d8dbd2;
+ font-family:"Share Tech Mono",monospace;
+}
+
+header {
+ height:76px;
+ padding:0 24px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ background:#101310;
+ border-bottom:2px solid var(--bronze);
+}
+
+.logo {
+ font-family:"Bungee Inline",sans-serif;
+ font-size:clamp(18px,3vw,30px);
+ color:var(--bronze);
+}
+
+#connection {
+ color:var(--gold);
+ font-size:12px;
+ text-align:right;
+}
+
+main {
+ display:flex;
+ height:calc(100vh - 76px);
+}
+
+#sidebar {
+ width:380px;
+ min-width:290px;
+ overflow-y:auto;
+ padding:18px;
+ background:#111511;
+ border-right:1px solid var(--line);
+}
+
+#map {
+ flex:1;
+ min-width:0;
+ position:relative;
+}
+
+/* Preserve the dark world-map appearance */
+.leaflet-tile-pane {
+ filter:invert(100%) hue-rotate(180deg) brightness(.72) saturate(.65);
+}
+
+/* Subtle radar grid */
+.radar-grid {
+ position:absolute;
+ inset:0;
+ z-index:450;
+ pointer-events:none;
+ opacity:.10;
+ background-image:
+ linear-gradient(rgba(91,180,170,.3) 1px,transparent 1px),
+ linear-gradient(90deg,rgba(91,180,170,.3) 1px,transparent 1px);
+ background-size:65px 65px;
+}
+
+h2 {
+ font-family:"Black Ops One",sans-serif;
+ color:var(--bronze);
+ font-size:17px;
+ font-weight:normal;
+ letter-spacing:1px;
+ margin:20px 0 13px;
+}
+
+.panel {
+ background:linear-gradient(145deg,#202720,#151a15);
+ border:1px solid #45483b;
+ border-top:2px solid var(--bronze);
+ border-radius:5px;
+ padding:16px;
+ margin-bottom:16px;
+}
+
+input {
+ width:100%;
+ padding:14px;
+ margin-bottom:15px;
+ background:#1b211c;
+ border:1px solid #444b40;
+ border-radius:4px;
+ color:white;
+ font-family:"Share Tech Mono",monospace;
+ font-size:14px;
+}
+
+input::placeholder {color:#858b80}
+
+.big-number {
+ font-family:"Black Ops One",sans-serif;
+ color:var(--cyan);
+ font-size:29px;
+ margin:10px 0;
+}
+
+.small {
+ color:var(--muted);
+ font-size:12px;
+ line-height:1.6;
+}
+
+button {
+ padding:9px 12px;
+ margin:5px 4px 5px 0;
+ border:1px solid var(--bronze);
+ border-radius:3px;
+ background:#30372f;
+ color:#e0d4ae;
+ font-family:"Black Ops One",sans-serif;
+ font-size:10px;
+ cursor:pointer;
+}
+
+button:hover {
+ background:#515844;
+ box-shadow:0 0 10px #c1a96e55;
+}
+
+.flight-card,.route-card {
+ padding:13px;
+ margin-bottom:9px;
+ background:#1a211b;
+ border:1px solid var(--line);
+ border-left:3px solid var(--cyan);
+ border-radius:4px;
+ cursor:pointer;
+}
+
+.flight-card:hover,.route-card:hover {
+ background:#273027;
+ border-color:var(--bronze);
+}
+
+.flight-card strong,.route-card strong {
+ font-family:"Black Ops One",sans-serif;
+ font-weight:normal;
+ color:var(--cyan);
+ font-size:14px;
+}
+
+.flight-card p,.route-card p {
+ margin:5px 0;
+ font-size:11px;
+ color:#aeb7aa;
+}
+
+.airport-icon {
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ width:38px;
+ height:38px;
+ border-radius:50%;
+ background:#171c19;
+ border:2px solid var(--gold);
+ color:#e8d7a7;
+ font-family:"Black Ops One",sans-serif;
+ font-size:10px;
+ box-shadow:0 0 14px #b99d4b77;
+}
+
+.plane-wrap {
+ width:48px;
+ height:48px;
+ position:relative;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+}
+
+.plane-pulse {
+ position:absolute;
+ inset:3px;
+ border:2px solid var(--cyan);
+ border-radius:50%;
+ background:#48d4d022;
+ box-shadow:0 0 14px #48d4d0aa;
+ animation:radar 2s infinite;
+}
+
+.plane-symbol {
+ position:relative;
+ z-index:2;
+ color:#eaffff;
+ font-size:30px;
+ text-shadow:0 0 9px var(--cyan),0 0 18px var(--cyan);
+}
+
+@keyframes radar {
+ 0% {transform:scale(.75);opacity:.9}
+ 100% {transform:scale(1.6);opacity:0}
+}
+
+.info-header {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding-bottom:12px;
+ border-bottom:1px solid #514c3b;
+}
+
+.flight-code {
+ font-family:"Black Ops One",sans-serif;
+ color:var(--gold);
+ font-size:21px;
+}
+
+.info-row {
+ padding:10px 0;
+ border-bottom:1px solid #343b34;
+ font-size:12px;
+}
+
+.info-value {color:var(--cyan)}
+
+.progress-track {
+ height:9px;
+ margin:12px 0;
+ background:#090b09;
+ border-radius:8px;
+ overflow:hidden;
+ border:1px solid #343b34;
+}
+
+.progress-fill {
+ height:100%;
+ background:linear-gradient(90deg,#718c75,var(--cyan));
+ box-shadow:0 0 8px var(--cyan);
+}
+
+.legend {
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin-top:12px;
+ color:#aeb7aa;
+ font-size:11px;
+}
+
+.legend-line {
+ width:30px;
+ border-top:3px dashed var(--gold);
+}
+
+.leaflet-popup-content-wrapper {
+ background:#19201b;
+ color:#e0e4dc;
+ border:1px solid var(--bronze);
+}
+
+.leaflet-popup-tip {background:#19201b}
+
+@media(max-width:700px) {
+ main {flex-direction:column}
+ #sidebar {width:100%;height:43%}
+ #map {height:57%}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div class="logo">SKYTRACK RADAR ✈</div>
+ <div id="connection">● INITIALISING SYSTEM</div>
+</header>
+
+<main>
+<aside id="sidebar">
+
+<h2>FLIGHT CONTROL</h2>
+<input id="search" placeholder="SEARCH FLIGHT / AIRPORT">
+
+<div class="panel">
+ <div class="small">AIRCRAFT DETECTED</div>
+ <div class="big-number" id="total">--</div>
+ <div class="small" id="displayed">Waiting for live data...</div>
+ <div class="small" id="updated"></div>
+</div>
+
+<h2>FLIGHT INTELLIGENCE</h2>
+<div class="panel" id="flight-info">
+ <div style="color:var(--gold)">NO FLIGHT SELECTED</div>
+ <p class="small">Select a moving aircraft to view its flight information.</p>
+</div>
+
+<h2>RADAR ROUTES</h2>
+<div class="panel">
+ <div style="color:var(--gold)">● SIMULATED FLIGHTS</div>
+ <p class="small">Demonstration journeys, not real airline services.</p>
+ <button id="routeToggle">HIDE ROUTES</button>
+ <button id="showAll">SHOW ALL ROUTES</button>
+ <div class="legend"><div class="legend-line"></div> Simulated flight path</div>
+</div>
+
+<div id="route-list"></div>
+
+<h2>LIVE AIRCRAFT</h2>
+<div id="flight-list" class="small">Waiting for live data...</div>
+
+</aside>
+
+<div id="map">
+ <div class="radar-grid"></div>
+</div>
+</main>
+
+<script>
+const map=L.map("map").setView([25,35],3);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+ maxZoom:18,
+ attribution:"&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+const routeLayer=L.layerGroup().addTo(map);
+const liveLayer=L.layerGroup().addTo(map);
+
+const routes=[
+ {
+  flight:"SKY101",
+  airline:"SKYTRACK AIRWAYS",
+  from:"BLR",fromName:"Bengaluru",
+  fromLat:12.9716,fromLon:77.5946,
+  to:"BOM",toName:"Mumbai",
+  toLat:19.0896,toLon:72.8656,
+  aircraft:"Airbus A320",
+  altitude:34000,speed:450,
+  color:"#c1a96e"
+ },
+ {
+  flight:"SKY202",
+  airline:"SKYTRACK AIRWAYS",
+  from:"DEL",fromName:"Delhi",
+  fromLat:28.5562,fromLon:77.1000,
+  to:"DXB",toName:"Dubai",
+  toLat:25.2532,toLon:55.3657,
+  aircraft:"Boeing 737",
+  altitude:37000,speed:480,
+  color:"#d58b62"
+ },
+ {
+  flight:"SKY303",
+  airline:"SKYTRACK AIRWAYS",
+  from:"SIN",fromName:"Singapore",
+  fromLat:1.3644,fromLon:103.9915,
+  to:"LHR",toName:"London",
+  toLat:51.4700,toLon:-0.4543,
+  aircraft:"Boeing 787",
+  altitude:39000,speed:490,
+  color:"#8b9f9b"
+ }
+];
+
+const planeObjects=[];
+let selectedIndex=null;
+let routesVisible=true;
+
+function makePath(start,end) {
+ const points=[];
+ const dx=end[1]-start[1];
+ const dy=end[0]-start[0];
+ const distance=Math.sqrt(dx*dx+dy*dy);
+ const curve=Math.min(distance*.18,13);
+ const midLat=(start[0]+end[0])/2;
+ const midLon=(start[1]+end[1])/2;
+ const controlLat=midLat+(dx/(distance||1))*curve;
+ const controlLon=midLon-(dy/(distance||1))*curve;
+
+ for(let i=0;i<=150;i++){
+  const t=i/150;
+  const u=1-t;
+  points.push([
+   u*u*start[0]+2*u*t*controlLat+t*t*end[0],
+   u*u*start[1]+2*u*t*controlLon+t*t*end[1]
+  ]);
+ }
+ return points;
+}
+
+function airportMarker(code,name,lat,lon) {
+ const icon=L.divIcon({
+  className:"",
+  html:`<div class="airport-icon">${code}</div>`,
+  iconSize:[38,38],
+  iconAnchor:[19,19]
+ });
+
+ return L.marker([lat,lon],{icon})
+  .bindPopup(`<b>${code}</b><br>${name}<br><span style="color:#c1a96e">SIMULATED AIRPORT</span>`);
+}
+
+function drawRoutes() {
+ routeLayer.clearLayers();
+ if(!routesVisible)return;
+
+ routes.forEach(route=>{
+  const path=makePath(
+   [route.fromLat,route.fromLon],
+   [route.toLat,route.toLon]
+  );
+
+  L.polyline(path,{
+   color:route.color,
+   weight:4,
+   opacity:.9,
+   dashArray:"9,9"
+  }).addTo(routeLayer);
+
+  airportMarker(route.from,route.fromName,route.fromLat,route.fromLon)
+   .addTo(routeLayer);
+
+  airportMarker(route.to,route.toName,route.toLat,route.toLon)
+   .addTo(routeLayer);
+ });
+}
+
+routes.forEach((route,index)=>{
+ const path=makePath(
+  [route.fromLat,route.fromLon],
+  [route.toLat,route.toLon]
+ );
+
+ const icon=L.divIcon({
+  className:"",
+  html:'<div class="plane-wrap"><div class="plane-pulse"></div><div class="plane-symbol">✈</div></div>',
+  iconSize:[48,48],
+  iconAnchor:[24,24]
+ });
+
+ const marker=L.marker([route.fromLat,route.fromLon],{
+  icon,
+  zIndexOffset:2000
+ }).addTo(map);
+
+ const trail=L.polyline([],{
+  color:route.color,
+  weight:3,
+  opacity:.85,
+  interactive:false
+ }).addTo(map);
+
+ marker.on("click",()=>selectFlight(index));
+
+ planeObjects.push({
+  marker,
+  trail,
+  path,
+  progress:index*.22,
+  trailPoints:[]
+ });
+});
+
+function selectFlight(index) {
+ selectedIndex=index;
+ const route=routes[index];
+ const progress=Math.round(planeObjects[index].progress*100);
+
+ document.getElementById("flight-info").innerHTML=`
+  <div class="info-header">
+   <div class="flight-code">${route.flight}</div>
+   <button id="closeFlight">CLOSE ✕</button>
+  </div>
+
+  <div class="info-row">AIRLINE: <span class="info-value">${route.airline}</span></div>
+  <div class="info-row">DEPARTURE: <span class="info-value">${route.fromName} (${route.from})</span></div>
+  <div class="info-row">ARRIVAL: <span class="info-value">${route.toName} (${route.to})</span></div>
+  <div class="info-row">AIRCRAFT: <span class="info-value">${route.aircraft}</span></div>
+  <div class="info-row">ALTITUDE: <span class="info-value">${route.altitude.toLocaleString()} FT</span></div>
+  <div class="info-row">SPEED: <span class="info-value">${route.speed} KNOTS</span></div>
+  <div class="info-row">JOURNEY PROGRESS: <span class="info-value" id="progressText">${progress}%</span></div>
+  <div class="progress-track">
+   <div class="progress-fill" id="progressFill" style="width:${progress}%"></div>
+  </div>
+  <div class="info-row">STATUS: <span class="info-value">SIMULATED FLIGHT</span></div>
+  <p class="small">DEMONSTRATION DATA — NOT A REAL AIRLINE SERVICE.</p>
+ `;
+
+ document.getElementById("closeFlight").onclick=closeFlight;
+
+ const position=planeObjects[index].marker.getLatLng();
+ map.panTo(position);
+ planeObjects[index].marker.bindPopup(
+  `<b>${route.flight}</b><br>${route.from} → ${route.to}<br>SIMULATED FLIGHT`
+ ).openPopup();
+}
+
+function closeFlight() {
+ selectedIndex=null;
+ map.closePopup();
+
+ document.getElementById("flight-info").innerHTML=`
+  <div style="color:var(--gold)">NO FLIGHT SELECTED</div>
+  <p class="small">Select a moving aircraft to view its flight information.</p>
+ `;
+}
+
+function createRouteCards() {
+ const list=document.getElementById("route-list");
+ list.innerHTML="";
+
+ routes.forEach((route,index)=>{
+  const card=document.createElement("div");
+  card.className="route-card";
+
+  const title=document.createElement("strong");
+  title.textContent=route.flight;
+
+  const journey=document.createElement("p");
+  journey.textContent=route.from+" → "+route.to;
+
+  const type=document.createElement("p");
+  type.textContent="SIMULATED JOURNEY";
+
+  card.append(title,journey,type);
+
+  card.onclick=()=>{
+   selectFlight(index);
+   map.fitBounds([
+    [route.fromLat,route.fromLon],
+    [route.toLat,route.toLon]
+   ],{padding:[60,60]});
+  };
+
+  list.appendChild(card);
+ });
+}
+
+function updateProgress() {
+ planeObjects.forEach((item,index)=>{
+  item.progress+=.00045;
+
+  if(item.progress>=1){
+   item.progress=0;
+   item.trailPoints=[];
+  }
+
+  const position=item.progress*(item.path.length-1);
+  const i=Math.floor(position);
+  const next=Math.min(i+1,item.path.length-1);
+  const fraction=position-i;
+  const a=item.path[i];
+  const b=item.path[next];
+
+  const lat=a[0]+(b[0]-a[0])*fraction;
+  const lon=a[1]+(b[1]-a[1])*fraction;
+
+  item.marker.setLatLng([lat,lon]);
+
+  item.trailPoints.push([lat,lon]);
+  if(item.trailPoints.length>100)item.trailPoints.shift();
+
+  item.trail.setLatLngs(item.trailPoints);
+
+  if(selectedIndex===index){
+   const percent=Math.round(item.progress*100);
+   const label=document.getElementById("progressText");
+   const fill=document.getElementById("progressFill");
+   if(label)label.textContent=percent+"%";
+   if(fill)fill.style.width=percent+"%";
+  }
+ });
+
+ requestAnimationFrame(updateProgress);
+}
+
+document.getElementById("routeToggle").onclick=()=>{
+ routesVisible=!routesVisible;
+
+ document.getElementById("routeToggle").textContent=
+  routesVisible?"HIDE ROUTES":"SHOW ROUTES";
+
+ if(routesVisible){
+  drawRoutes();
+  planeObjects.forEach(item=>{
+   item.marker.addTo(map);
+   item.trail.addTo(map);
+  });
+ }else{
+  routeLayer.clearLayers();
+  planeObjects.forEach(item=>{
+   map.removeLayer(item.marker);
+   map.removeLayer(item.trail);
+  });
+ }
+};
+
+document.getElementById("showAll").onclick=()=>{
+ routesVisible=true;
+ document.getElementById("routeToggle").textContent="HIDE ROUTES";
+ drawRoutes();
+
+ planeObjects.forEach(item=>{
+  item.marker.addTo(map);
+  item.trail.addTo(map);
+ });
+
+ const points=[];
+ routes.forEach(route=>{
+  points.push([route.fromLat,route.fromLon]);
+  points.push([route.toLat,route.toLon]);
+ });
+
+ map.fitBounds(points,{padding:[60,60]});
+};
+
+createRouteCards();
+drawRoutes();
+requestAnimationFrame(updateProgress);
+
+
+// LIVE AIRCRAFT
+let liveMarkers=[];
+
+const airlineNames={
+ IGO:"IndiGo",
+ AIC:"Air India",
+ AXB:"Air India Express",
+ SEJ:"SpiceJet",
+ BAW:"British Airways",
+ DLH:"Lufthansa",
+ AFR:"Air France",
+ KLM:"KLM",
+ UAE:"Emirates",
+ QTR:"Qatar Airways",
+ SIA:"Singapore Airlines",
+ THY:"Turkish Airlines",
+ AAL:"American Airlines",
+ DAL:"Delta Air Lines",
+ QFA:"Qantas",
+ TVF:"Transavia"
+};
+
+function identifyAirline(callsign) {
+ const code=(callsign||"").trim().toUpperCase().replace(/[0-9].*$/,"");
+ return airlineNames[code]||"Airline not identified";
+}
+
+function altitude(value) {
+ return value==null?"Unknown":Math.round(value*3.28084).toLocaleString()+" ft";
+}
+
+function speed(value) {
+ return value==null?"Unknown":Math.round(value*1.94384)+" knots";
+}
+
+function showLiveList(flights) {
+ const search=document.getElementById("search").value.toLowerCase().trim();
+
+ const filtered=flights.filter(f=>
+  !search ||
+  (f.callsign||"").toLowerCase().includes(search) ||
+  f.icao24.toLowerCase().includes(search) ||
+  (f.country||"").toLowerCase().includes(search) ||
+  identifyAirline(f.callsign).toLowerCase().includes(search)
+ );
+
+ const list=document.getElementById("flight-list");
+ list.innerHTML="";
+
+ filtered.slice(0,50).forEach(f=>{
+  const card=document.createElement("div");
+  card.className="flight-card";
+
+  const title=document.createElement("strong");
+  title.textContent=f.callsign||"UNKNOWN FLIGHT";
+
+  const airline=document.createElement("p");
+  airline.textContent=identifyAirline(f.callsign)+" · "+f.country;
+
+  const stats=document.createElement("p");
+  stats.textContent="ALT "+altitude(f.altitude)+" · SPD "+speed(f.velocity);
+
+  card.append(title,airline,stats);
+
+  card.onclick=()=>{
+   map.setView([f.lat,f.lon],7);
+   const marker=liveMarkers.find(m=>m.icao===f.icao24);
+   if(marker)marker.marker.openPopup();
+  };
+
+  list.appendChild(card);
+ });
+
+ if(filtered.length===0)list.textContent="NO MATCHING AIRCRAFT.";
+}
+
+async function fetchFlights() {
+ try {
+  const response=await fetch("/api/flights");
+
+  if(!response.ok)throw new Error("HTTP "+response.status);
+
+  const data=await response.json();
+  if(!data.states)throw new Error("Invalid aircraft data");
+
+  liveLayer.clearLayers();
+  liveMarkers=[];
+
+  const flights=data.states.filter(s=>
+   s && s[5]!=null && s[6]!=null && s[8]!==true
+  ).map(s=>({
+   icao24:s[0],
+   callsign:(s[1]||"").trim(),
+   country:s[2],
+   lon:s[5],
+   lat:s[6],
+   altitude:s[7],
+   velocity:s[9]
+  }));
+
+  document.getElementById("total").textContent=flights.length.toLocaleString();
+  document.getElementById("displayed").textContent="LIVE AIRCRAFT DATA RECEIVED";
+  document.getElementById("updated").textContent="UPDATED: "+new Date().toLocaleTimeString();
+  document.getElementById("connection").textContent="● LIVE DATA CONNECTED";
+  document.getElementById("connection").style.color="var(--cyan)";
+
+  const visible=flights.filter(f=>map.getBounds().contains([f.lat,f.lon])).slice(0,700);
+
+  visible.forEach(f=>{
+   const icon=L.divIcon({
+    className:"",
+    html:'<div class="plane-symbol">✈</div>',
+    iconSize:[38,38],
+    iconAnchor:[19,19]
+   });
+
+   const marker=L.marker([f.lat,f.lon],{icon});
+
+   marker.bindPopup(`
+    <b>${f.callsign||"UNKNOWN"}</b><br>
+    Airline: ${identifyAirline(f.callsign)}<br>
+    Country: ${f.country}<br>
+    ICAO: ${f.icao24}<br>
+    Altitude: ${altitude(f.altitude)}<br>
+    Speed: ${speed(f.velocity)}<br>
+    Departure: Not available in live position data<br>
+    Arrival: Not available in live position data
+   `);
+
+   marker.addTo(liveLayer);
+   liveMarkers.push({icao:f.icao24,marker});
+  });
+
+  showLiveList(flights);
+
+ } catch(error) {
+  console.log("Live aircraft unavailable:",error);
+
+  document.getElementById("connection").textContent="● LIVE DATA TEMPORARILY UNAVAILABLE";
+  document.getElementById("connection").style.color="var(--gold)";
+  document.getElementById("displayed").textContent="OpenSky may be limiting requests";
+ }
+}
+
+document.getElementById("search").addEventListener("input",()=>{
+ const cards=document.querySelectorAll(".flight-card");
+ const query=document.getElementById("search").value.toLowerCase();
+
+ cards.forEach(card=>{
+  card.style.display=card.textContent.toLowerCase().includes(query)?"block":"none";
+ });
+});
+
+fetchFlights();
+setInterval(fetchFlights,15*60*1000);
+
+</script>
+</body>
+</html>
