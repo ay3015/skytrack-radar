@@ -24,7 +24,7 @@ HISTORICAL_FLIGHTS_URL = "https://opensky-network.org/api/flights/aircraft"
 ADSB_URL = "https://api.adsb.lol/v2/point"
 
 CACHE_SECONDS = 60
-ADSB_CACHE_SECONDS = 30
+ADSB_CACHE_SECONDS = 300
 TRACK_CACHE_SECONDS = 60
 AIRCRAFT_CACHE_SECONDS = 86400
 ROUTE_CACHE_SECONDS = 3600
@@ -36,6 +36,7 @@ cached_data = None
 cache_time = 0
 
 adsb_cache = {}
+adsb_cooldown_until = {}
 track_cache = {}
 aircraft_cache = {}
 route_cache = {}
@@ -149,26 +150,44 @@ def get_adsb_flights(lat, lon):
     if cached and now - cached["time"] < ADSB_CACHE_SECONDS:
         return cached["data"]
 
+    cooldown = adsb_cooldown_until.get(key, 0)
+    if now < cooldown:
+        if cached:
+            return cached["data"]
+        raise Exception("ADSB.lol temporarily rate limited. Cooling down.")
+
     url = f"{ADSB_URL}/{lat}/{lon}/250"
 
     request = Request(
         url,
         headers={
-            "User-Agent": "SKYTRACK-RADAR/9.5"
+            "User-Agent": "SKYTRACK-RADAR/9.9"
         }
     )
 
-    with urlopen(request, timeout=25) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    try:
+        with urlopen(request, timeout=25) as response:
+            data = json.loads(response.read().decode("utf-8"))
 
-    aircraft = data.get("ac") or []
+        aircraft = data.get("ac") or []
 
-    adsb_cache[key] = {
-        "time": now,
-        "data": aircraft
-    }
+        adsb_cache[key] = {
+            "time": now,
+            "data": aircraft
+        }
 
-    return aircraft
+        adsb_cooldown_until.pop(key, None)
+
+        return aircraft
+
+    except HTTPError as error:
+        if error.code == 429:
+            adsb_cooldown_until[key] = time.time() + 300
+        raise
+
+    except Exception:
+        raise
+    
 
 
 def normalize_adsb_aircraft(aircraft):
@@ -694,4 +713,4 @@ server = ThreadingHTTPServer(
 )
 
 server.serve_forever()
-a
+
