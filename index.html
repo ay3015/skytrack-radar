@@ -161,6 +161,33 @@ let activeAirportScan=null;
 const liveLayer=L.markerClusterGroup({maxClusterRadius:55,disableClusteringAtZoom:7,showCoverageOnHover:false,iconCreateFunction:c=>{const n=c.getChildCount();const cls=n>=100?'cluster-large':n>=20?'cluster-medium':'cluster-small';const size=n>=100?52:n>=20?44:38;return L.divIcon({html:`<div>${n}</div>`,className:cls,iconSize:[size,size]});}}).addTo(map);
 let liveStates=[];
 let liveMarkers=new Map();
+ let livePredictions=new Map();
+ function predictAircraftPosition(a,seconds){
+ const speed=Number(a.speed);
+ const heading=Number(a.heading);
+
+ if(!Number.isFinite(speed)||!Number.isFinite(heading)||speed<=0||a.ground){
+  return [a.lat,a.lon];
+ }
+
+ const distance=speed*seconds;
+ const bearing=heading*Math.PI/180;
+ const lat1=a.lat*Math.PI/180;
+ const lon1=a.lon*Math.PI/180;
+ const angular=distance/6371000;
+
+ const lat2=Math.asin(
+  Math.sin(lat1)*Math.cos(angular)+
+  Math.cos(lat1)*Math.sin(angular)*Math.cos(bearing)
+ );
+
+ const lon2=lon1+Math.atan2(
+  Math.sin(bearing)*Math.sin(angular)*Math.cos(lat1),
+  Math.cos(angular)-Math.sin(lat1)*Math.sin(lat2)
+ );
+
+ return [lat2*180/Math.PI,lon2*180/Math.PI];
+}
 let selectedFlight=null;
 let selectedTrail=[];
 let routesVisible=true;
@@ -712,6 +739,22 @@ function updateSourcePanel(data){
  document.getElementById('combinedCount').textContent=(data.states||[]).length.toLocaleString();
  document.getElementById('sourceStatus').textContent=(open>0?'OPENSKY CONNECTED':'OPENSKY NOT REPORTING')+' · '+(adsb>0?'ADSB.LOL CONNECTED':'ADSB.LOL NOT REPORTING');
 }
+ function animateLiveAircraft(){
+ const now=Date.now();
+
+ for(const [icao,a] of livePredictions){
+  const marker=liveMarkers.get(icao);
+  if(!marker)continue;
+
+  const elapsed=Math.min((now-a.updatedAt)/1000,120);
+  const predicted=predictAircraftPosition(a,elapsed);
+
+  marker.setLatLng(predicted);
+ }
+
+ requestAnimationFrame(animateLiveAircraft);
+}
+ animateLiveAircraft();
 function renderLive(){
  const bounds=map.getBounds();
  const q=document.getElementById('search').value.toLowerCase().trim();
@@ -729,7 +772,7 @@ function renderLive(){
    m.on('click',()=>selectLive(a));
    m.bindPopup(popup);
    liveMarkers.set(a.icao,m);liveLayer.addLayer(m);
-  }else{m.setLatLng(pos);m.setIcon(planeIcon(a.heading||0));m.setPopupContent(popup);}
+  }else{m.setIcon(planeIcon(a.heading||0));m.setPopupContent(popup);}
  });
  document.getElementById('aircraftCount').textContent=liveStates.length.toLocaleString();
  document.getElementById('visibleCount').textContent=limited.length.toLocaleString();
@@ -824,6 +867,18 @@ async function refreshFlights(){
   const data=await response.json();
   if(data.error)throw new Error(data.error);
   liveStates=Array.isArray(data.states)?data.states:[];
+  const receivedAt=Date.now();
+
+liveStates.forEach(s=>{
+ const a=aircraftData(s);
+
+ if(a.icao&&Number.isFinite(a.lat)&&Number.isFinite(a.lon)){
+  livePredictions.set(a.icao,{
+   ...a,
+   updatedAt:receivedAt
+  });
+ }
+});
   updateSourcePanel(data);
   renderLive();
   updateAirportScan();
