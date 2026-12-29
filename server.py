@@ -1,4 +1,5 @@
 
+
 """SKYTRACK RADAR backend.
 
 Built with Python's standard library only. Compatible with Render Web Services.
@@ -55,7 +56,7 @@ TRACK_CACHE_SECONDS = 60
 AIRCRAFT_CACHE_SECONDS = 86400
 ROUTE_CACHE_SECONDS = 3600
 
-TOKEN_TIMEOUT_SECONDS = 12
+TOKEN_TIMEOUT_SECONDS = 30  # Allow more time for OpenSky OAuth2 from hosted environments.
 OPENSKY_TIMEOUT_SECONDS = 18
 ADSB_TIMEOUT_SECONDS = 15
 EXTERNAL_TIMEOUT_SECONDS = 12
@@ -156,12 +157,18 @@ def get_access_token():
         "client_secret": client_secret,
     }).encode("utf-8")
 
-    result = _request_json(
-        TOKEN_URL,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data=body,
-        timeout=TOKEN_TIMEOUT_SECONDS,
-    )
+    print("[OpenSky] Requesting OAuth2 access token...", flush=True)
+    try:
+        result = _request_json(
+            TOKEN_URL,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data=body,
+            timeout=TOKEN_TIMEOUT_SECONDS,
+        )
+    except Exception as error:
+        # Do not log credentials or request bodies; report only the failure.
+        print(f"[OpenSky] OAuth2 token request failed: {error}", flush=True)
+        raise
     token = result.get("access_token")
     if not token:
         raise RuntimeError("OpenSky authentication response did not contain an access token.")
