@@ -754,7 +754,7 @@ function updateSourcePanel(data){
 
  requestAnimationFrame(animateLiveAircraft);
 }
- animateLiveAircraft();
+
 function renderLive(){
  const bounds=map.getBounds();
  const q=document.getElementById('search').value.toLowerCase().trim();
@@ -772,7 +772,7 @@ function renderLive(){
    m.on('click',()=>selectLive(a));
    m.bindPopup(popup);
    liveMarkers.set(a.icao,m);liveLayer.addLayer(m);
-  }else{m.setIcon(planeIcon(a.heading||0));m.setPopupContent(popup);}
+  }else{m.setLatLng(pos);m.setIcon(planeIcon(a.heading||0));m.setPopupContent(popup);}
  });
  document.getElementById('aircraftCount').textContent=liveStates.length.toLocaleString();
  document.getElementById('visibleCount').textContent=limited.length.toLocaleString();
