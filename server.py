@@ -1,5 +1,4 @@
 
-
 """SKYTRACK RADAR backend.
 
 Built with Python's standard library only. Compatible with Render Web Services.
@@ -56,7 +55,7 @@ TRACK_CACHE_SECONDS = 60
 AIRCRAFT_CACHE_SECONDS = 86400
 ROUTE_CACHE_SECONDS = 3600
 
-TOKEN_TIMEOUT_SECONDS = 30  # Allow more time for OpenSky OAuth2 from hosted environments.
+TOKEN_TIMEOUT_SECONDS = 30
 OPENSKY_TIMEOUT_SECONDS = 18
 ADSB_TIMEOUT_SECONDS = 15
 EXTERNAL_TIMEOUT_SECONDS = 12
@@ -158,6 +157,7 @@ def get_access_token():
     }).encode("utf-8")
 
     print("[OpenSky] Requesting OAuth2 access token...", flush=True)
+    started = time.monotonic()
     try:
         result = _request_json(
             TOKEN_URL,
@@ -166,8 +166,12 @@ def get_access_token():
             timeout=TOKEN_TIMEOUT_SECONDS,
         )
     except Exception as error:
-        # Do not log credentials or request bodies; report only the failure.
-        print(f"[OpenSky] OAuth2 token request failed: {error}", flush=True)
+        elapsed = time.monotonic() - started
+        print(
+            f"[OpenSky] OAuth2 token request failed after {elapsed:.1f}s: "
+            f"{type(error).__name__}: {error}",
+            flush=True,
+        )
         raise
     token = result.get("access_token")
     if not token:
@@ -578,6 +582,29 @@ class Handler(SimpleHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         params = parse_qs(parsed.query)
+
+        # SAFE AUTH DIAGNOSTIC: reports only success/failure and elapsed time.
+        # It never returns or logs the access token or client credentials.
+        if path == "/api/opensky-diagnostic":
+            started = time.monotonic()
+            try:
+                get_access_token()
+                self.send_json(200, {
+                    "ok": True,
+                    "opensky_authentication": "successful",
+                    "elapsed_seconds": round(time.monotonic() - started, 2),
+                    "token_type": "Bearer",
+                    "token_expires_in_seconds": "not exposed",
+                })
+            except Exception as error:
+                self.send_json(502, {
+                    "ok": False,
+                    "opensky_authentication": "failed",
+                    "elapsed_seconds": round(time.monotonic() - started, 2),
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                })
+            return
 
         if path == "/health":
             self.send_json(200, {
