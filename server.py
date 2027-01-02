@@ -26,6 +26,8 @@ import math
 import os
 import re
 import time
+import socket
+import ssl
 
 
 # ---------------------------------------------------------------------------
@@ -583,27 +585,63 @@ class Handler(SimpleHTTPRequestHandler):
         path = parsed.path
         params = parse_qs(parsed.query)
 
-        # SAFE AUTH DIAGNOSTIC: reports only success/failure and elapsed time.
+        # SAFE NETWORK DIAGNOSTIC: separately tests DNS, TCP, TLS, and OAuth2.
         # It never returns or logs the access token or client credentials.
         if path == "/api/opensky-diagnostic":
             started = time.monotonic()
+            host = "auth.opensky-network.org"
+            checks = {}
             try:
-                get_access_token()
-                self.send_json(200, {
-                    "ok": True,
-                    "opensky_authentication": "successful",
-                    "elapsed_seconds": round(time.monotonic() - started, 2),
-                    "token_type": "Bearer",
-                    "token_expires_in_seconds": "not exposed",
-                })
+                dns_started = time.monotonic()
+                addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+                checks["dns"] = {
+                    "ok": bool(addresses),
+                    "elapsed_seconds": round(time.monotonic() - dns_started, 2),
+                    "address_count": len(addresses),
+                }
             except Exception as error:
-                self.send_json(502, {
-                    "ok": False,
-                    "opensky_authentication": "failed",
-                    "elapsed_seconds": round(time.monotonic() - started, 2),
-                    "error_type": type(error).__name__,
-                    "error": str(error),
-                })
+                checks["dns"] = {"ok": False, "error_type": type(error).__name__, "error": str(error)}
+
+            if checks["dns"].get("ok"):
+                tcp_started = time.monotonic()
+                try:
+                    raw_socket = socket.create_connection((host, 443), timeout=8)
+                    checks["tcp"] = {"ok": True, "elapsed_seconds": round(time.monotonic() - tcp_started, 2)}
+                    tls_started = time.monotonic()
+                    try:
+                        context = ssl.create_default_context()
+                        with context.wrap_socket(raw_socket, server_hostname=host) as tls_socket:
+                            checks["tls"] = {
+                                "ok": True,
+                                "elapsed_seconds": round(time.monotonic() - tls_started, 2),
+                                "protocol": tls_socket.version(),
+                            }
+                    except Exception as error:
+                        raw_socket.close()
+                        checks["tls"] = {"ok": False, "error_type": type(error).__name__, "error": str(error)}
+                except Exception as error:
+                    checks["tcp"] = {"ok": False, "error_type": type(error).__name__, "error": str(error)}
+
+            if checks.get("tls", {}).get("ok"):
+                oauth_started = time.monotonic()
+                try:
+                    get_access_token()
+                    checks["oauth2"] = {"ok": True, "elapsed_seconds": round(time.monotonic() - oauth_started, 2)}
+                except Exception as error:
+                    checks["oauth2"] = {
+                        "ok": False,
+                        "elapsed_seconds": round(time.monotonic() - oauth_started, 2),
+                        "error_type": type(error).__name__,
+                        "error": str(error),
+                    }
+
+            all_ok = all(checks.get(name, {}).get("ok", False) for name in ("dns", "tcp", "tls", "oauth2"))
+            self.send_json(200 if all_ok else 502, {
+                "ok": all_ok,
+                "host": host,
+                "checks": checks,
+                "elapsed_seconds": round(time.monotonic() - started, 2),
+            })
             return
 
         if path == "/health":
